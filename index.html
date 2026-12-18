@@ -32,6 +32,7 @@
 <p id="toolDesc" class="muted"></p>
 <input type="file" id="toolFile" accept="image/*,.pdf" style="margin:10px 0">
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><select id="toolOption" class="field" style="max-width:220px"><option value="png">PNG</option><option value="jpg">JPG</option><option value="webp">WEBP</option><option value="passport">Passport Size</option><option value="4x6">4x6 Photo</option><option value="a4">A4</option></select><input id="toolText" class="field" placeholder="Enter text / QR text / Watermark text here..." style="max-width:300px"><button class="btn primary" id="toolRun">Run Tool ▶</button><button class="btn" id="toolDownload" style="display:none">⬇ Download Result</button></div>
+<div id="bgOptions" style="display:none;margin:12px 0;padding:12px;border:1px solid #1b3049;border-radius:10px;background:#0a1929"><b style="font-size:12px">Background Remover - Choose Background</b><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" data-bg="transparent">Transparent</button><button class="btn" data-bg="white">White</button><button class="btn" data-bg="blue">Blue</button><button class="btn" data-bg="red">Red</button></div><p class="muted" style="font-size:11px;margin:8px 0 0">AI will cut out person / object. First run takes 10-15 sec to load AI model.</p></div>
 <div id="enhanceControls" style="display:none;margin:12px 0;padding:12px;border:1px solid #1b3049;border-radius:10px;background:#0a1929"><b style="font-size:12px">Photo Enhance - Only for this tool</b><div style="margin-top:10px"><label class="muted">Brightness</label><input type="range" id="toolBright" min="50" max="180" value="100" style="width:100%"></div><div style="margin-top:8px"><label class="muted">Contrast</label><input type="range" id="toolContrast" min="50" max="180" value="100" style="width:100%"></div><button class="btn" id="toolResetEnhance" style="margin-top:8px">Reset to Original</button></div>
 <canvas id="toolCanvas" width="300" height="150" style="max-width:100%;margin-top:12px;border-radius:10px;background:#071321"></canvas><div id="toolOutput" style="margin-top:12px;white-space:pre-wrap;line-height:1.6"></div></div>
 <div style="margin-top:22px"><h3 style="margin:0 0 8px">✍️ AI Writing & Work Tools</h3><p class="muted" style="margin:0 0 12px">Click any tool, enter your topic in the box below, and AI will generate it right here.</p><div class="grid" id="aiToolsGrid" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
@@ -69,7 +70,7 @@ const advancedTools=[
 ["🗜️","Image Compressor Pro","Reduce image size, keep quality."],
 ["📐","Image Resizer - Passport / 4x6 / A4","Resize to Passport, 4x6, A4 size."],
 ["✨","Fingerprint / Figure Print Enhancer Pro","Make fingerprint and photo sharp, bright and print-ready."],
-["🪄","Background Remover (Basic)","Create white background - for passport photo."],
+["🪄","Background Remover (AI)","Real AI - Remove background, make it transparent / white / blue."],
 ["🪪","Photo to Passport Maker","Create passport size photo from any photo."],
 ["🔍","Image Upscaler - HD Enhance","Make blurry photo sharp like HD."],
 ["💧","Add Watermark","Add your name / watermark on photo."],
@@ -100,11 +101,11 @@ $('#noteForm').addEventListener('submit',e=>{e.preventDefault();notes.unshift({i
 function addMessage(text,who){let m=document.createElement('div');m.className='msg '+who;m.textContent=text;$('#messages').append(m);$('#welcome').style.display='none';$('#suggestions').style.display='none';$('#chatBody').scrollTop=$('#chatBody').scrollHeight}
 async function askAI(q){addMessage(q,'user');try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q})});const d=await r.json();addMessage(d.reply||'No reply received','ai');}catch(e){addMessage('Error: '+e.message,'ai');}}
 $('#chatForm').addEventListener('submit',e=>{e.preventDefault();let q=$('#chatInput').value.trim();if(!q)return;$('#chatInput').value='';askAI(q)});$('#suggestions').addEventListener('click',e=>{let b=e.target.closest('[data-prompt]');if(b)askAI(b.dataset.prompt)});$('#newChat').onclick=()=>{$('#messages').innerHTML='';$('#welcome').style.display='';$('#suggestions').style.display='';toast('New chat started')};$('#clearChat').onclick=()=>{$('#messages').innerHTML='';$('#welcome').style.display='';$('#suggestions').style.display='';toast('Chat cleared')};
-let currentTool='',currentImg=null,resultURL='';
+let currentTool='',currentImg=null,resultURL='',currentFile=null,bgChoice='transparent',removedBgBlob=null;
 const toolCanvas=document.getElementById('toolCanvas'),tctx=toolCanvas.getContext('2d');
-function needsEnhance(name){return name.includes('Enhancer')||name.includes('Upscaler')||name.includes('Passport')||name.includes('CNIC')||name.includes('Compressor')||name.includes('Resizer')||name.includes('Background');}
+function needsEnhance(name){return name.includes('Enhancer')||name.includes('Upscaler')||name.includes('Passport')||name.includes('CNIC')||name.includes('Compressor')||name.includes('Resizer');}
 function clearToolWorkspace(){
-  currentImg=null; resultURL='';
+  currentImg=null; resultURL=''; currentFile=null; removedBgBlob=null; bgChoice='transparent';
   document.getElementById('toolFile').value='';
   document.getElementById('toolText').value='';
   document.getElementById('toolOutput').textContent='';
@@ -118,7 +119,7 @@ function clearToolWorkspace(){
   tctx.fillText('Upload a new image',150,75);
 }
 document.getElementById('toolCloseBtn').onclick=()=>{document.getElementById('toolWorkspace').style.display='none'; clearToolWorkspace();};
-document.getElementById('toolFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{currentImg=new Image();currentImg.onload=()=>{toolCanvas.width=currentImg.width;toolCanvas.height=currentImg.height;drawTool();toast('Image loaded - Click Run Tool')};currentImg.src=ev.target.result};r.readAsDataURL(f)});
+document.getElementById('toolFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;currentFile=f;const r=new FileReader();r.onload=ev=>{currentImg=new Image();currentImg.onload=()=>{toolCanvas.width=currentImg.width;toolCanvas.height=currentImg.height;drawTool();toast('Image loaded - Click Run Tool')};currentImg.src=ev.target.result};r.readAsDataURL(f)});
 function drawTool(){
   if(!currentImg) return;
   tctx.filter='none'; tctx.clearRect(0,0,toolCanvas.width,toolCanvas.height);
@@ -132,12 +133,32 @@ function drawTool(){
 document.getElementById('toolBright').oninput=()=>{if(currentImg) drawTool()};
 document.getElementById('toolContrast').oninput=()=>{if(currentImg) drawTool()};
 document.getElementById('toolResetEnhance').onclick=()=>{document.getElementById('toolBright').value=100;document.getElementById('toolContrast').value=100;if(currentImg) drawTool();toast('Reset to original')};
+document.querySelectorAll('[data-bg]').forEach(btn=>{btn.onclick=async()=>{
+  bgChoice=btn.dataset.bg;
+  if(!removedBgBlob){ toast('First click Run Tool to remove background'); return; }
+  applyBgChoice();
+}});
+async function applyBgChoice(){
+  if(!removedBgBlob) return;
+  const img=new Image(); img.src=URL.createObjectURL(removedBgBlob);
+  img.onload=()=>{
+    toolCanvas.width=img.width; toolCanvas.height=img.height;
+    if(bgChoice==='white'){ tctx.fillStyle='#ffffff'; tctx.fillRect(0,0,img.width,img.height); }
+    if(bgChoice==='blue'){ tctx.fillStyle='#1e6bff'; tctx.fillRect(0,0,img.width,img.height); }
+    if(bgChoice==='red'){ tctx.fillStyle='#e63946'; tctx.fillRect(0,0,img.width,img.height); }
+    tctx.drawImage(img,0,0);
+    resultURL=toolCanvas.toDataURL('image/png',0.92);
+    const dl=document.getElementById('toolDownload'); dl.style.display='inline-block';
+    dl.onclick=()=>{const a=document.createElement('a');a.href=resultURL;a.download='ik-no-background.png';a.click()};
+    document.getElementById('toolOutput').textContent='Done! Background: '+bgChoice+'. Click Download Result.';
+  };
+}
 function showDownload(type,filename){
   resultURL=toolCanvas.toDataURL(type,0.92);
   const dl=document.getElementById('toolDownload'); dl.style.display='inline-block';
   dl.onclick=()=>{const a=document.createElement('a');a.href=resultURL;a.download=filename;a.click()};
 }
-document.getElementById('toolRun').onclick=()=>{
+document.getElementById('toolRun').onclick=async()=>{
  const opt=document.getElementById('toolOption').value,txt=document.getElementById('toolText').value.trim(),out=document.getElementById('toolOutput');
  if(currentTool.includes('QR')){out.innerHTML='';new QRCode(out,{text:txt||'https://ik.ai',width:180,height:180});toast('QR created');return}
  if(currentTool.includes('Text to Speech')){speechSynthesis.speak(new SpeechSynthesisUtterance(txt||'Hello, this is IK.ai.'));toast('Speaking...');return}
@@ -147,6 +168,18 @@ document.getElementById('toolRun').onclick=()=>{
  if(currentTool.includes('Video Downloader')){if(txt.startsWith('http')&&txt.includes('.mp4')){const a=document.createElement('a');a.href=txt;a.download='video.mp4';a.click();toast('Download started')}else out.textContent='YouTube / Facebook direct download is blocked. Paste a direct .mp4 link. Official method: YouTube App > Share > Download.';return}
  if(currentTool.includes('PDF')||currentTool.includes('OCR')||currentTool.includes('Audio')||currentTool.includes('Signature')||currentTool.includes('Color')){go('chat');askAI('Help me with '+currentTool+': '+txt+' Give step by step guide in English.');return}
  if(!currentImg)return toast('Please upload an image first');
+ if(currentTool.includes('Background Remover')){
+   out.textContent='AI is removing background... Please wait 10-15 sec (first time loads AI model)...';
+   toast('AI is working, please wait...');
+   try{
+     const mod=await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm');
+     const blob=await mod.removeBackground(currentFile||(await (await fetch(toolCanvas.toDataURL('image/png'))).blob()));
+     removedBgBlob=blob;
+     const img=new Image(); img.src=URL.createObjectURL(blob);
+     img.onload=()=>{ toolCanvas.width=img.width; toolCanvas.height=img.height; tctx.clearRect(0,0,img.width,img.height); tctx.drawImage(img,0,0); applyBgChoice(); toast('Background removed!'); };
+   }catch(e){ out.textContent='AI failed to load. Please check internet and try again. Error: '+e.message; }
+   return;
+ }
  if(currentTool.includes('Watermark')){
    if(!txt){ out.textContent='Please enter watermark text first, e.g. IK.ai'; toast('Enter watermark text'); return; }
    drawTool();
@@ -165,8 +198,6 @@ document.getElementById('toolRun').onclick=()=>{
    toolCanvas.width=413; toolCanvas.height=531; drawTool();
  } else if(opt==='4x6'){
    toolCanvas.width=1200; toolCanvas.height=1800; drawTool();
- } else if(currentTool.includes('Background')){
-   toolCanvas.width=currentImg.width; toolCanvas.height=currentImg.height; drawTool();
  } else {
    toolCanvas.width=currentImg.width; toolCanvas.height=currentImg.height; drawTool();
  }
@@ -182,8 +213,8 @@ $('#toolSearch').addEventListener('input',e=>renderAdvancedTools(e.target.value)
 $('#advancedToolsGrid').addEventListener('click',e=>{
   let b=e.target.closest('[data-tool]');if(!b)return;
   let tool=advancedTools.find(t=>t[1]===b.dataset.tool);currentTool=tool[1];clearToolWorkspace();
-  const showEnhance = needsEnhance(currentTool);
-  document.getElementById('enhanceControls').style.display = showEnhance ? 'block' : 'none';
+  document.getElementById('enhanceControls').style.display = needsEnhance(currentTool) ? 'block' : 'none';
+  document.getElementById('bgOptions').style.display = currentTool.includes('Background Remover') ? 'block' : 'none';
   document.getElementById('toolWorkspace').style.display='block';
   document.getElementById('toolTitle').textContent=tool[0]+' '+tool[1];
   document.getElementById('toolDesc').textContent=tool[2];
