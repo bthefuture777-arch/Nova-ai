@@ -32,7 +32,7 @@
 <p id="toolDesc" class="muted"></p>
 <input type="file" id="toolFile" accept="image/*,.pdf" style="margin:10px 0">
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><select id="toolOption" class="field" style="max-width:220px"><option value="png">PNG</option><option value="jpg">JPG</option><option value="webp">WEBP</option><option value="passport">Passport Size</option><option value="4x6">4x6 Photo</option><option value="a4">A4</option></select><input id="toolText" class="field" placeholder="Enter text / QR text / Watermark text here..." style="max-width:300px"><button class="btn primary" id="toolRun">Run Tool ▶</button><button class="btn" id="toolDownload" style="display:none">⬇ Download Result</button></div>
-<div id="bgOptions" style="display:none;margin:12px 0;padding:12px;border:1px solid #1b3049;border-radius:10px;background:#0a1929"><b style="font-size:12px">Background Remover - Choose Background</b><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" data-bg="transparent">Transparent</button><button class="btn" data-bg="white">White</button><button class="btn" data-bg="blue">Blue</button><button class="btn" data-bg="red">Red</button></div><p class="muted" style="font-size:11px;margin:8px 0 0">Your code - Imgly AI. First run takes 10-20 sec to load model.</p></div>
+<div id="bgOptions" style="display:none;margin:12px 0;padding:12px;border:1px solid #1b3049;border-radius:10px;background:#0a1929"><b style="font-size:12px">Background Remover - Choose Background</b><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" data-bg="transparent">Transparent</button><button class="btn" data-bg="white">White</button><button class="btn" data-bg="blue">Blue</button><button class="btn" data-bg="red">Red</button></div><p class="muted" style="font-size:11px;margin:8px 0 0">Your code - Imgly AI via unpkg. First run takes 10-20 sec to load model.</p></div>
 <div id="enhanceControls" style="display:none;margin:12px 0;padding:12px;border:1px solid #1b3049;border-radius:10px;background:#0a1929"><b style="font-size:12px">Photo Enhance - Only for this tool</b><div style="margin-top:10px"><label class="muted">Brightness</label><input type="range" id="toolBright" min="50" max="180" value="100" style="width:100%"></div><div style="margin-top:8px"><label class="muted">Contrast</label><input type="range" id="toolContrast" min="50" max="180" value="100" style="width:100%"></div><button class="btn" id="toolResetEnhance" style="margin-top:8px">Reset to Original</button></div>
 <canvas id="toolCanvas" width="300" height="150" style="max-width:100%;margin-top:12px;border-radius:10px;background:#071321"></canvas><div id="toolOutput" style="margin-top:12px;white-space:pre-wrap;line-height:1.6"></div><div id="bgLoading" style="display:none;color:#7c3aed;margin-top:10px;font-weight:bold">⏳ Please wait, AI is working...</div></div>
 <div style="margin-top:22px"><h3 style="margin:0 0 8px">✍️ AI Writing & Work Tools</h3><p class="muted" style="margin:0 0 12px">Click any tool, enter your topic in the box below, and AI will generate it right here.</p><div class="grid" id="aiToolsGrid" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
@@ -56,8 +56,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script type="module">
-import {removeBackground} from "https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm";
-window._removeBackground = removeBackground;
+import {removeBackground} from "https://unpkg.com/@imgly/background-removal@1.5.5/dist/index.mjs";
+window._removeBackground = (file) => removeBackground(file, { publicPath: "https://unpkg.com/@imgly/background-removal-data@1.5.5/dist/" });
 </script>
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -178,8 +178,8 @@ document.getElementById('toolRun').onclick=async()=>{
    try{
      let fn = window._removeBackground;
      if(!fn){
-       const mod = await import("https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm");
-       fn = mod.removeBackground;
+       const mod = await import("https://unpkg.com/@imgly/background-removal@1.5.5/dist/index.mjs");
+       fn = (file) => mod.removeBackground(file, { publicPath: "https://unpkg.com/@imgly/background-removal-data@1.5.5/dist/" });
      }
      const blob = await fn(currentFile);
      removedBgBlob = blob;
