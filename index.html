@@ -185,7 +185,7 @@ document.getElementById('toolRun').onclick=async()=>{
          const w=currentImg.width, h=currentImg.height;
          const mc=document.createElement('canvas'); mc.width=w; mc.height=h; const mctx=mc.getContext('2d');
          mctx.drawImage(res.segmentationMask,0,0,w,h);
-         personMask=mctx.getImageData(0,0,w,h).data;
+         const rawMask=mctx.getImageData(0,0,w,h).data; personMask=new Uint8Array(w*h); for(let p=0;p<w*h;p++){ personMask[p]=rawMask[p*4]; }
          lastPersonImage=currentImg;
          out.textContent='Step 3/3: Done! Now choose White / Blue / Transparent above.';
          applyBgChoice();
